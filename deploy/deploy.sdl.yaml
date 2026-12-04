@@ -25,23 +25,20 @@ services:
       - global: true
   llm:
     image: vllm/vllm-openai:v0.32.0-cu129
+    command:
+    - /bin/bash
+    - -c
     args:
-    - --model
-    - Qwen/Qwen2.5-7B-Instruct
-    - --served-model-name
-    - Qwen/Qwen2.5-7B-Instruct
-    - --host
-    - 0.0.0.0
-    - --port
-    - '8000'
-    - --max-model-len
-    - '8192'
-    - --gpu-memory-utilization
-    - '0.9'
-    - --dtype
-    - auto
+    - python3 -m pip uninstall -y torchcodec >/dev/null 2>&1 || rm -rf /usr/local/lib/python3.12/dist-packages/torchcodec*;
+      echo '[start] downloading model weights'; python3 -c 'import time; from huggingface_hub import snapshot_download as
+      d; t=time.time(); p=d("Qwen/Qwen2.5-7B-Instruct", allow_patterns=["*.json","*.safetensors","*.txt","*.model","tokenizer*"]);
+      print("[start] weights ready in %.0fs at" % (time.time()-t), p, flush=True)' || { echo '[start] model download FAILED';
+      exit 1; }; du -sh /root/.cache/huggingface/hub; exec vllm serve Qwen/Qwen2.5-7B-Instruct --served-model-name Qwen/Qwen2.5-7B-Instruct
+      --host 0.0.0.0 --port 8000 --max-model-len 8192 --gpu-memory-utilization 0.9 --dtype auto --enforce-eager
     env:
     - HF_HOME=/root/.cache/huggingface
+    - HF_HUB_DISABLE_XET=1
+    - HF_HUB_DOWNLOAD_TIMEOUT=60
     params:
       storage:
         shm:

@@ -122,3 +122,26 @@ def test_create_dry_run_redacts(monkeypatch, capsys):
 def test_explain_insufficient_funds():
     msg = akash.explain(akash.ApiError(400, '{"message":"insufficient balance"}', "/v1/deployments"))
     assert "Insufficient funds" in msg
+
+
+def test_torchcodec_workaround_command(cfg):
+    cfg["llm_remove_torchcodec"] = True
+    llm = gen.build_sdl(cfg)["services"]["llm"]
+    assert llm["command"] == ["/bin/bash", "-c"]
+    script = llm["args"][0]
+    assert "uninstall -y torchcodec" in script
+    assert "exec vllm serve Qwen/Qwen2.5-7B-Instruct" in script and "--port 8000" in script
+
+
+def test_default_args_without_workaround(cfg):
+    cfg.update(llm_remove_torchcodec=False, llm_predownload=False, llm_enforce_eager=False)
+    llm = gen.build_sdl(cfg)["services"]["llm"]
+    assert "command" not in llm and llm["args"][:2] == ["--model", "Qwen/Qwen2.5-7B-Instruct"]
+
+
+def test_predownload_and_eager(cfg):
+    cfg.update(llm_remove_torchcodec=True, llm_predownload=True, llm_enforce_eager=True)
+    llm = gen.build_sdl(cfg)["services"]["llm"]
+    script = llm["args"][0]
+    assert script.index("uninstall -y torchcodec") < script.index("snapshot_download") < script.index("exec vllm serve")
+    assert "--enforce-eager" in script and "HF_HUB_DISABLE_XET=1" in llm["env"]

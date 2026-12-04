@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import argparse
 import copy
+import json
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -145,24 +147,53 @@ def build_sdl(cfg: dict) -> dict:
             "password": PLACEHOLDER,
         }
 
-    llm_svc = {
-        "image": cfg["llm_image"],
-        # The vllm/vllm-openai image's entrypoint starts the OpenAI-compatible server,
-        # so only engine args are passed.
-        "args": [
-            "--model", model,
-            "--served-model-name", model,
-            "--host", "0.0.0.0",
-            "--port", "8000",
-            "--max-model-len", str(cfg.get("llm_max_model_len", 8192)),
-            "--gpu-memory-utilization", str(cfg.get("llm_gpu_memory_utilization", 0.90)),
-            "--dtype", "auto",
-        ],
-        "env": ["HF_HOME=/root/.cache/huggingface"],
+    serve_args = [
+        "--served-model-name", model,
+        "--host", "0.0.0.0",
+        "--port", "8000",
+        "--max-model-len", str(cfg.get("llm_max_model_len", 8192)),
+        "--gpu-memory-utilization", str(cfg.get("llm_gpu_memory_utilization", 0.90)),
+        "--dtype", "auto",
+    ]
+    if cfg.get("llm_enforce_eager"):
+        # Skip torch.compile + CUDA graph capture: slower tokens/s, but a shorter, simpler startup.
+        serve_args.append("--enforce-eager")
+    env = ["HF_HOME=/root/.cache/huggingface"]
+    steps: list[str] = []
+    if cfg.get("llm_remove_torchcodec"):
+        # Workaround: vllm/vllm-openai:v0.32.0-cu129 ships a torchcodec built against CUDA 13
+        # (libnvrtc.so.13), which raises OSError at import and kills `vllm serve`. vLLM treats
+        # torchcodec as optional (catches ImportError), so removing it lets a text-only model start.
+        steps.append(
+            "python3 -m pip uninstall -y torchcodec >/dev/null 2>&1 || "
+            "rm -rf /usr/local/lib/python3.12/dist-packages/torchcodec*"
+        )
+    if cfg.get("llm_predownload"):
+        # Download weights in a separate, logged step before vLLM starts. Observed on Akash:
+        # vLLM went silent for 30+ min after "Initializing model" with the default (Xet) HF
+        # transfer. Plain HTTPS downloads + explicit progress make stalls visible and fail fast.
+        env += ["HF_HUB_DISABLE_XET=1", "HF_HUB_DOWNLOAD_TIMEOUT=60"]
+        steps.append(
+            "echo '[start] downloading model weights'; "
+            "python3 -c " + shlex.quote(
+                "import time; from huggingface_hub import snapshot_download as d; t=time.time(); "
+                f"p=d({json.dumps(model)}, allow_patterns=[\"*.json\",\"*.safetensors\",\"*.txt\",\"*.model\",\"tokenizer*\"]); "
+                "print(\"[start] weights ready in %.0fs at\" % (time.time()-t), p, flush=True)"
+            ) + " || { echo '[start] model download FAILED'; exit 1; }; "
+            "du -sh /root/.cache/huggingface/hub"
+        )
+    if steps:
+        llm_svc: dict = {"image": cfg["llm_image"], "command": ["/bin/bash", "-c"],
+                         "args": ["; ".join([*steps, "exec vllm serve " + shlex.join([model, *serve_args])])]}
+    else:
+        # The vllm/vllm-openai image's entrypoint is `vllm serve`, so only engine args are passed.
+        llm_svc = {"image": cfg["llm_image"], "args": ["--model", model, *serve_args]}
+    llm_svc.update({
+        "env": env,
         "params": {"storage": {"shm": {"mount": "/dev/shm"}}},
         # Internal only: reachable from the api service, never exposed globally.
         "expose": [{"port": 8000, "as": 8000, "to": [{"service": "api"}]}],
-    }
+    })
 
     gpu_attrs = {"vendor": {"nvidia": [{"model": m} for m in cfg["gpu_models"]]}}
     return {
