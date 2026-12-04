@@ -45,6 +45,7 @@ def test_rejects_unpinned_images(cfg, image):
 
 def test_rejects_placeholder_tag_in_strict():
     c = gen.load_config(gen.DEFAULT_CONFIG)
+    c["api_image"] = "ghcr.io/o/r-api:REPLACE_WITH_GIT_SHA"
     gen.validate(dict(c))
     with pytest.raises(gen.ConfigError):
         gen.validate(dict(c), strict=True)

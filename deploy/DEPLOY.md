@@ -5,7 +5,7 @@ One Akash deployment, two services:
 | service | image | exposure | resources (default) |
 |---|---|---|---|
 | `api` | `ghcr.io/<owner>/runbook-llm-api:<sha>` | global, port 80 → 8000 | 1 CPU, 1 Gi RAM, 2 Gi disk |
-| `llm` | `vllm/vllm-openai:v0.34.0` | **internal only** (`to: service: api`) | 1× ~24 GB GPU (rtx4090 / rtx3090 / a10 / a5000 / l4), 4 CPU, 24 Gi RAM, 60 Gi disk, 8 Gi `/dev/shm` |
+| `llm` | `vllm/vllm-openai:v0.32.0-cu129` | **internal only** (`to: service: api`) | 1× ≥24 GB GPU (rtx4090 / rtx3090ti / rtx3090 / rtx5090 / a100), 4 CPU, 24 Gi RAM, 60 Gi disk, 8 Gi `/dev/shm` |
 
 `api` reaches the model at `http://llm:8000/v1`. Akash service names are DNS hostnames inside a deployment.
 

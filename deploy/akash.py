@@ -174,14 +174,20 @@ def cmd_token(args) -> int:
 def cmd_balance(args) -> int:
     try:
         me = request("GET", "/v1/user/me")
-        uid = me.get("data", {}).get("userId") or me.get("data", {}).get("id")
+        uid = me.get("data", {}).get("id")  # UUID; data.userId is the auth-provider id
         wallets = request("GET", "/v1/wallets?" + urllib.parse.urlencode({"userId": uid}))
+        balances = request("GET", "/v1/balances").get("data", {})
     except ApiError as e:
         print(explain(e), file=sys.stderr)
         return 1
     for w in wallets.get("data", []):
-        print(f"wallet {w.get('address')}  credit (USD): {w.get('creditAmount')}  "
-              f"denom: {w.get('denom')}  trialing: {w.get('isTrialing')}")
+        denom = w.get("denom", "")
+        amt = float(w.get("creditAmount") or 0)
+        shown = f"{amt / 1e6:.2f} {denom[1:].upper()}" if denom.startswith("u") else f"{amt} {denom}"
+        print(f"wallet {w.get('address')}  available: {shown}  trialing: {w.get('isTrialing')}")
+    if balances:
+        f = lambda k: f"{float(balances.get(k) or 0) / 1e6:.2f}"
+        print(f"balances: available={f('balance')}  in deployment escrow={f('deployments')}  total={f('total')}")
     if not wallets.get("data"):
         print("No managed wallet found. Create one by starting a trial or adding credits in Console.")
     return 0

@@ -2,17 +2,21 @@
 # No secrets here: secrets are only ever filled in memory at deploy time.
 
 # Set after CI pushes the image: ghcr.io/<owner>/<repo>-api:<git-sha or vX.Y.Z>
-api_image: ghcr.io/mayukha-arn/runbook-llm-api:REPLACE_WITH_GIT_SHA
+api_image: ghcr.io/mayukha-arn/runbook-llm-api:ce3f2e9b6f332b9ce9291dafd8b307069058ebfa
 
 # Official vLLM OpenAI-compatible server image, pinned (never "latest").
-# v0.34.0 was published 2026-11-16 (Docker Hub), checked 2026-12-04.
-llm_image: vllm/vllm-openai:v0.34.0
+# v0.33+/v0.34 publish only CUDA 13 builds, which need R580+ host drivers (compat mode
+# covers datacenter GPUs only). Many Akash providers run consumer RTX cards on older
+# drivers, so we pin the newest CUDA 12.9 build: v0.32.0-cu129 (Docker Hub, 2026-10-18).
+llm_image: vllm/vllm-openai:v0.32.0-cu129
 llm_model: Qwen/Qwen2.5-7B-Instruct
 llm_max_model_len: 8192
 llm_gpu_memory_utilization: 0.90
 
-# GPU: one or more acceptable models (provider picks any). ~24 GB class fits a 7B model in bf16.
-gpu_models: [rtx4090, rtx3090, a10, a5000, l4]
+# GPU: one or more acceptable models (provider picks any). >=24 GB fits a 7B model in bf16.
+# Chosen from Console /v1/gpu-prices availability on 2026-12-04 (a10/a5000/l4 had no providers;
+# v100 excluded: no bf16 and weak support in current vLLM).
+gpu_models: [rtx4090, rtx3090ti, rtx3090, rtx5090, a100]
 gpu_units: 1
 
 # llm service resources
@@ -30,7 +34,7 @@ storage: 2Gi
 # Akash Console managed wallets pay in ACT (denom uact; 1 ACT = 1,000,000 uact).
 # Rough $/hour ~= amount * 600 blocks / 1e6 * (ACT price). Confirm current prices in Console.
 denom: uact
-max_price_llm: 2000
+max_price_llm: 1500
 max_price_api: 200
 
 # Set true only if the GHCR package stays private; adds a credentials block

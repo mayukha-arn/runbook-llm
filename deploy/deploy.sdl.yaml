@@ -10,7 +10,7 @@
 version: '2.0'
 services:
   api:
-    image: ghcr.io/mayukha-arn/runbook-llm-api:REPLACE_WITH_GIT_SHA
+    image: ghcr.io/mayukha-arn/runbook-llm-api:ce3f2e9b6f332b9ce9291dafd8b307069058ebfa
     env:
     - LLM_BACKEND=openai_compatible
     - LLM_BASE_URL=http://llm:8000/v1
@@ -24,7 +24,7 @@ services:
       to:
       - global: true
   llm:
-    image: vllm/vllm-openai:v0.34.0
+    image: vllm/vllm-openai:v0.32.0-cu129
     args:
     - --model
     - Qwen/Qwen2.5-7B-Instruct
@@ -73,10 +73,10 @@ profiles:
             vendor:
               nvidia:
               - model: rtx4090
+              - model: rtx3090ti
               - model: rtx3090
-              - model: a10
-              - model: a5000
-              - model: l4
+              - model: rtx5090
+              - model: a100
         storage:
         - size: 60Gi
         - name: shm
@@ -92,7 +92,7 @@ profiles:
           amount: 200
         llm:
           denom: uact
-          amount: 2000
+          amount: 1500
 deployment:
   api:
     akash:
