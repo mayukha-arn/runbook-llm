@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.env.*
+!.env.example
+# Rendered SDL with real secrets must never exist on disk; this is a safety net.
+deploy/*.secret.*
+deploy/.deploy-state.json
+.claude/
+.DS_Store

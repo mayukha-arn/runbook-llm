@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+pydantic
+httpx
+pyyaml
+anthropic
+# fastapi 0.165.x calls opentelemetry _logs.get_logger positionally; 1.46 made args keyword-only
+opentelemetry-api<1.46
