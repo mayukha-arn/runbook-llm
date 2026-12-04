@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import copy
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -145,24 +146,35 @@ def build_sdl(cfg: dict) -> dict:
             "password": PLACEHOLDER,
         }
 
-    llm_svc = {
-        "image": cfg["llm_image"],
-        # The vllm/vllm-openai image's entrypoint starts the OpenAI-compatible server,
-        # so only engine args are passed.
-        "args": [
-            "--model", model,
-            "--served-model-name", model,
-            "--host", "0.0.0.0",
-            "--port", "8000",
-            "--max-model-len", str(cfg.get("llm_max_model_len", 8192)),
-            "--gpu-memory-utilization", str(cfg.get("llm_gpu_memory_utilization", 0.90)),
-            "--dtype", "auto",
-        ],
+    serve_args = [
+        "--served-model-name", model,
+        "--host", "0.0.0.0",
+        "--port", "8000",
+        "--max-model-len", str(cfg.get("llm_max_model_len", 8192)),
+        "--gpu-memory-utilization", str(cfg.get("llm_gpu_memory_utilization", 0.90)),
+        "--dtype", "auto",
+    ]
+    llm_svc: dict = {"image": cfg["llm_image"]}
+    if cfg.get("llm_remove_torchcodec"):
+        # Workaround: vllm/vllm-openai:v0.32.0-cu129 ships a torchcodec built against CUDA 13
+        # (libnvrtc.so.13), which raises OSError at import and kills `vllm serve`. vLLM treats
+        # torchcodec as optional (catches ImportError), so removing it lets a text-only model start.
+        script = (
+            "python3 -m pip uninstall -y torchcodec >/dev/null 2>&1 || "
+            "rm -rf /usr/local/lib/python3.12/dist-packages/torchcodec*; "
+            "exec vllm serve " + shlex.join([model, *serve_args])
+        )
+        llm_svc["command"] = ["/bin/bash", "-c"]
+        llm_svc["args"] = [script]
+    else:
+        # The vllm/vllm-openai image's entrypoint is `vllm serve`, so only engine args are passed.
+        llm_svc["args"] = ["--model", model, *serve_args]
+    llm_svc.update({
         "env": ["HF_HOME=/root/.cache/huggingface"],
         "params": {"storage": {"shm": {"mount": "/dev/shm"}}},
         # Internal only: reachable from the api service, never exposed globally.
         "expose": [{"port": 8000, "as": 8000, "to": [{"service": "api"}]}],
-    }
+    })
 
     gpu_attrs = {"vendor": {"nvidia": [{"model": m} for m in cfg["gpu_models"]]}}
     return {

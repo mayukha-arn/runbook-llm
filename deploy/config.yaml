@@ -9,6 +9,9 @@ api_image: ghcr.io/mayukha-arn/runbook-llm-api:ce3f2e9b6f332b9ce9291dafd8b307069
 # covers datacenter GPUs only). Many Akash providers run consumer RTX cards on older
 # drivers, so we pin the newest CUDA 12.9 build: v0.32.0-cu129 (Docker Hub, 2026-10-18).
 llm_image: vllm/vllm-openai:v0.32.0-cu129
+# v0.32.0-cu129 bundles a CUDA-13 torchcodec that crashes `vllm serve` at import (OSError:
+# libnvrtc.so.13). Remove it at container start; vLLM treats torchcodec as optional.
+llm_remove_torchcodec: true
 llm_model: Qwen/Qwen2.5-7B-Instruct
 llm_max_model_len: 8192
 llm_gpu_memory_utilization: 0.90
