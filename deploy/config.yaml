@@ -12,6 +12,11 @@ llm_image: vllm/vllm-openai:v0.32.0-cu129
 # v0.32.0-cu129 bundles a CUDA-13 torchcodec that crashes `vllm serve` at import (OSError:
 # libnvrtc.so.13). Remove it at container start; vLLM treats torchcodec as optional.
 llm_remove_torchcodec: true
+# Download weights in a logged step before vLLM starts (HF Xet transfer off). Added after vLLM
+# hung silently for 30+ min after 'Initializing model' on the first Akash lease.
+llm_predownload: true
+# Skip torch.compile/CUDA graphs for a shorter startup; fine for low-volume triage traffic.
+llm_enforce_eager: true
 llm_model: Qwen/Qwen2.5-7B-Instruct
 llm_max_model_len: 8192
 llm_gpu_memory_utilization: 0.90

@@ -134,6 +134,14 @@ def test_torchcodec_workaround_command(cfg):
 
 
 def test_default_args_without_workaround(cfg):
-    cfg["llm_remove_torchcodec"] = False
+    cfg.update(llm_remove_torchcodec=False, llm_predownload=False, llm_enforce_eager=False)
     llm = gen.build_sdl(cfg)["services"]["llm"]
     assert "command" not in llm and llm["args"][:2] == ["--model", "Qwen/Qwen2.5-7B-Instruct"]
+
+
+def test_predownload_and_eager(cfg):
+    cfg.update(llm_remove_torchcodec=True, llm_predownload=True, llm_enforce_eager=True)
+    llm = gen.build_sdl(cfg)["services"]["llm"]
+    script = llm["args"][0]
+    assert script.index("uninstall -y torchcodec") < script.index("snapshot_download") < script.index("exec vllm serve")
+    assert "--enforce-eager" in script and "HF_HUB_DISABLE_XET=1" in llm["env"]
