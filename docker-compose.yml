@@ -1,0 +1,21 @@
+# LOCAL USE ONLY: api + a mock OpenAI-compatible LLM, no GPU needed.
+# The real deployment (api + vLLM on a GPU) is defined by deploy/deploy.sdl.yaml on Akash.
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      LLM_BACKEND: openai_compatible
+      LLM_BASE_URL: http://mock-llm:8000/v1
+      LLM_MODEL: mock-model
+      API_TOKEN: ${API_TOKEN:-}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+    depends_on:
+      - mock-llm
+  mock-llm:
+    build:
+      context: .
+      dockerfile: tools/mock_llm/Dockerfile
+    expose:
+      - "8000"

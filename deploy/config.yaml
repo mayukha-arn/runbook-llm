@@ -1,0 +1,39 @@
+# Inputs for deploy/generate_sdl.py. CLI flags override these values.
+# No secrets here: secrets are only ever filled in memory at deploy time.
+
+# Set after CI pushes the image: ghcr.io/<owner>/<repo>-api:<git-sha or vX.Y.Z>
+api_image: ghcr.io/mayukha-arn/runbook-llm-api:REPLACE_WITH_GIT_SHA
+
+# Official vLLM OpenAI-compatible server image, pinned (never "latest").
+# v0.34.0 was published 2026-11-16 (Docker Hub), checked 2026-12-04.
+llm_image: vllm/vllm-openai:v0.34.0
+llm_model: Qwen/Qwen2.5-7B-Instruct
+llm_max_model_len: 8192
+llm_gpu_memory_utilization: 0.90
+
+# GPU: one or more acceptable models (provider picks any). ~24 GB class fits a 7B model in bf16.
+gpu_models: [rtx4090, rtx3090, a10, a5000, l4]
+gpu_units: 1
+
+# llm service resources
+llm_cpu: 4
+llm_memory: 24Gi
+llm_storage: 60Gi        # ephemeral: model weights (~15 GB) + vLLM caches
+llm_shm: 8Gi             # RAM-class volume mounted at /dev/shm (PyTorch shared memory)
+
+# api service resources
+cpu: 1
+memory: 1Gi
+storage: 2Gi
+
+# Max bid price per block (~6 s) per service, in `denom`.
+# Akash Console managed wallets pay in ACT (denom uact; 1 ACT = 1,000,000 uact).
+# Rough $/hour ~= amount * 600 blocks / 1e6 * (ACT price). Confirm current prices in Console.
+denom: uact
+max_price_llm: 2000
+max_price_api: 200
+
+# Set true only if the GHCR package stays private; adds a credentials block
+# (username + REPLACE_AT_DEPLOY password, filled in memory from GHCR_PULL_TOKEN).
+registry_credentials: false
+registry_username: mayukha-arn

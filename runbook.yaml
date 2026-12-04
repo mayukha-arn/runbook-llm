@@ -1,0 +1,80 @@
+# Data-ops runbook used by the triage service. Each entry's `id` is what the
+# model returns in `matched_runbook_entry`. Keep ids stable.
+entries:
+  - id: schema_drift
+    title: Schema drift between source and target
+    symptoms:
+      - '"column ... does not exist" / "unknown column" / "no such column"'
+      - '"cannot cast" / "type mismatch" / "expected INT64 got STRING"'
+      - Parquet/Avro schema mismatch, new or renamed upstream field
+    likely_cause: Upstream system added, renamed, dropped, or retyped a column without a coordinated contract change.
+    fix:
+      - Diff the incoming file/table schema against the registered schema (schema registry or last good run).
+      - If additive, update the target DDL / dbt model and backfill; if breaking, pin the previous extract version and contact the source owner.
+      - Re-run the job for the failed partition only.
+    escalate_when: The change is breaking and the source owner is unknown or unreachable.
+
+  - id: null_primary_key
+    title: Null or missing primary key
+    symptoms:
+      - '"NOT NULL constraint failed" / "null value in column ... violates not-null constraint"'
+      - dbt test `not_null` or `unique` failed on a key column
+      - Merge/upsert rejects rows with empty business key
+    likely_cause: Source extract produced rows with blank keys (bad join, partial export, or new record type with no key).
+    fix:
+      - Quarantine the offending rows to a reject table with the run id.
+      - Load the remaining valid rows if the pipeline supports partial loads.
+      - Open a data-quality ticket to the source owner with sample rows (no PII).
+    escalate_when: More than 1% of rows are affected or the key column is entirely null.
+
+  - id: timeout
+    title: Query or connection timeout
+    symptoms:
+      - '"statement timeout" / "canceling statement due to statement timeout"'
+      - '"connection timed out" / "read timed out" / "SocketTimeoutException"'
+      - Warehouse query exceeded max execution time
+    likely_cause: Warehouse/database under load, a lock, an unbounded query, or a network path issue to the source.
+    fix:
+      - Check warehouse load and blocking locks; kill stale sessions if safe.
+      - Retry once with backoff; if the job scans unbounded history, add a partition/date filter.
+      - Verify network reachability (VPN, firewall, DNS) to the source host.
+    escalate_when: Two consecutive retries fail or the source host is unreachable.
+
+  - id: permission_denied
+    title: Permission denied or expired credentials
+    symptoms:
+      - '"permission denied" / "access denied" / "insufficient privileges"'
+      - '"401 Unauthorized" / "403 Forbidden" / "token expired" / "invalid_grant"'
+      - "password authentication failed for user"
+    likely_cause: Service account password/token rotated or expired, or a grant was revoked on the object.
+    fix:
+      - Check the secret store for the service account's credential expiry and rotate if expired.
+      - Confirm required grants (USAGE/SELECT/INSERT) on the target schema and objects.
+      - Re-run after the credential or grant is restored.
+    escalate_when: The credential is owned by another team or a grant change needs security approval.
+
+  - id: duplicate_load
+    title: Duplicate load / idempotency violation
+    symptoms:
+      - "duplicate key value violates unique constraint"
+      - Row counts doubled vs. source; same batch id loaded twice
+      - Job retried after partial success and re-inserted rows
+    likely_cause: Non-idempotent INSERT on retry, or the scheduler triggered the same run twice.
+    fix:
+      - Identify the duplicated batch/run id and delete or roll back its rows.
+      - Switch the load to MERGE/upsert on the business key, or delete-then-insert by partition.
+      - Check the scheduler for overlapping runs and enable a concurrency limit of 1.
+    escalate_when: Duplicates already propagated to downstream reports or finance tables.
+
+  - id: upstream_file_missing
+    title: Upstream file missing or empty
+    symptoms:
+      - '"No such file or directory" / "NoSuchKey" / "file not found" in landing zone'
+      - '"0 rows read" / "empty file" / zero-byte object'
+      - Sensor timed out waiting for file arrival
+    likely_cause: Upstream export failed, was delayed, or wrote to a different path/date partition.
+    fix:
+      - Confirm the expected path and date partition; check for files with a shifted date or different name.
+      - Check the upstream system's export job status and contact its on-call if it failed.
+      - Re-run once the file lands; do not load an empty file over good data.
+    escalate_when: The file is missing past the business SLA or the upstream job reports success with no file.
